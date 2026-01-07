@@ -1,0 +1,231 @@
+---
+title: "ECON 395 - Zillow Part 2"
+author: "Brianna Penkala and Kai Hoeger"
+date: "2025-02-22"
+output:
+  html_document: default
+  word_document: default
+  pdf_document:
+    latex_engine: xelatex
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, echo = FALSE, message = FALSE}
+library("plm")
+library("dplyr")
+library("lubridate")
+library("huxtable")
+library("jtools")
+```
+
+```{r, echo = FALSE}
+# Loading the data 
+data <- read.csv("/Users/briannapenkala/Downloads/R/Datasets/Zillow Data.xlsx - dataset.csv")
+
+# Converting the date to numeric to make analysis easier
+data$date <- as.Date(data$date, format = "%Y.%m.%d")
+
+# Adding a season column
+data <- data %>%
+  mutate(
+    month = month(date), 
+    Season = case_when(
+      month %in% c(3, 4, 5) ~ "Spring", 
+      month %in% c(6, 7, 8) ~ "Summer", 
+      month %in% c(9, 10, 11) ~ "Fall", 
+      month %in% c(12, 1, 2) ~ "Winter", 
+    )
+  )
+```
+
+## Simple Regression
+
+$$ {MSP}_H = \beta_0 + \beta_1 \text{Season}_S + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price} \end{flushright}
+
+```{r, echo = FALSE}
+simple_reg <- lm(median_sale_price ~ Season, data = data)
+```
+
+As it relates seasonality with the median selling price of homes across the US, our simple regression model displays fall as a baseline measure, indicating that on average, the median selling price of homes sold during fall is \$316,485.13. Spring, summer, and winter coefficients build off of fall’s value, with increases of \$7,312.07, \$3,434.90, and \$2,468.88 respectively. With the exception of the intercept representing fall, none of the coefficients in the model are statistically significant. This indicates that coefficients reflected in our model are not unique, and we are unable to reject the null hypothesis that there is no relationship between season and median selling price of homes. As fall is the intercept, statistical significance here indicates that the median selling price in fall is significantly different from zero, providing little practical importance as this is to be assumed. Despite the lack of statistical significance on the coefficients overall, it is economically important for sellers to note that selling their home in spring, at least for this sample, is associated with a higher median sales price by over \$7,000. However, the lack of statistical significance does not indicate that sellers can rely on this effect occurring.
+
+## Multivariate Regression
+
+$$ {MSP}_H = \beta_0 + \beta_1 \text{Season}_S + \beta_2 \text{MDP}_H + \beta_3 \text{MPC}_H + \beta_4 \text{NL}_H + \beta_5 \text{MLP}_H + \beta_6 \text{ZHVI}_H + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price, \textit{MDP} = Mean days pending, \textit{MPC} = Median price cut, \textit{NL} = New listings, \textit{MLP} = Median list price, \textit{ZHVI} = Zillow Home Value Index} \end{flushright}
+
+```{r, echo = FALSE}
+multivariate_reg <- lm(median_sale_price ~ Season + mean_days_pending + price_cut_perc_median + new_listings_count + median_list_price +  zhvi, data = data)
+```
+
+Our multivariate regression provides drastically different results from the simple regression model displayed previously. Here, we observe a change in the signs on the coefficients of spring and summer, as they now reflect that the predicted median selling prices associated with spring and summer are lower than fall by \$1,574.01 and \$3,403.16, respectively, holding mean days pending, median percentage price cut, new listings, median list price, and ZHVI constant. Winter’s prediction, however, remains relatively similar, with it being associated with an additional \$2,069.97 being added to the fall prediction (as compared to \$2,468.88 from before) with the same control variables. The constant term in this case indicates that holding winter, summer, spring, mean days pending, median percentage price cut, number of new listings, median list price, and the ZHVI constant, the median expected selling price associated with fall is \$11,628.99. Clearly, this intercept has little practical significance as holding variables such as median list price or ZHVI constant would not result in any meaningful conclusion. Each of the coefficients in this regression displayed statistical significance, showing that the relationship between each of our independent variables and the median selling price is different from zero. We can be certain that each of our independent variables - season, mean days pending, median percentage price cut, number of new listings, median list price, and the ZHVI - have an effect on the median selling price of homes. As the independent variables in our regression largely do not share a common scale (with the exception of median list price and the ZHVI) we cannot compare the regression coefficient sizes to determine the magnitude of their impact. For median list price and the ZHVI, which are both measured on a scale of dollars, our output indicates that the ZHVI has a larger impact on the median selling price than the median list price. Our regressions suggest that a one dollar increase in the ZHVI is associated with a \$0.65 increase in the median selling price, while a one dollar increase in the median list price is associated with a \$.28 increase in the median selling price (both interpretations involve holding all other variables constant). Therefore, this regression suggests the ZHVI may be a more important indicator of median sales price than median list price. Additionally, this regression suggests that winter may be the best season to sell a house, since it has the highest coefficient. This will prove to be a trend in the future regressions.
+
+## Fixed Effects Estimator
+
+```{r, echo = FALSE, warning = FALSE}
+# Adding a year variable for fixed effects
+data$year <- year(data$date)
+
+fixed_effects_reg <- plm(median_sale_price ~ Season + mean_days_pending + price_cut_perc_median + new_listings_count + median_list_price + zhvi, data = data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+```
+
+Adding fixed effects for region and year to our previous regression results in significant changes in our results, although not as drastic as the changes produced from the simple regression to the multivariate regression. Similar to our multivariate regression, our fixed effects regression displays statistical significance on all of our independent variables, with the exception of the number of new listings, and the direction of the correlations remain the same. It is important to note that the coefficient associated with spring has dropped further by about \$1,000, the coefficient on winter is now associated with an increase of about \$1,150 less than before, and the coefficient on summer is associated with a decrease of about \$250 less than before holding mean days pending, median percentage price cut, new listings, median list price, and ZHVI constant. Region and year clearly explained some of the correlation we previously saw in our multivariate regression. Again, these coefficients all came back statistically significant, indicating that we can be certain that the impact of each of the seasons on the median selling price is different from zero, with region and year fixed effects. From this analysis, a seller would want to note that selling their home in winter or fall may be advantageous as opposed to the rhetoric supporting the sale of homes in spring or summer. Please note that all proceeding regressions will use region and year fixed effects.
+
+## Multivariate Regression with Interaction Term
+
+$$ {MSP}_H = \beta_0 + \beta_1 \text{Season}_S + \beta_2 \text{MDP}_H + \beta_3 \text{MPC}_H + \beta_4 \text{NL}_H + \beta_5 \text{MLP}_H + \beta_6 \text{ZHVI}_H + \beta_7 \text{Season*NL}_H + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price, \textit{MDP} = Mean days pending, \textit{MPC} = Median price cut, \textit{NL} = New listings, \textit{MLP} = Median list price, \textit{ZHVI} = Zillow Home Value Index} \end{flushright}
+
+```{r, echo = FALSE, warning = FALSE}
+# This builds off of the fixed effects model
+interacted_reg <- plm(median_sale_price ~ Season + mean_days_pending + price_cut_perc_median + new_listings_count + median_list_price + zhvi + Season*new_listings_count, data = data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+```
+
+Our multivariate regression with an interaction term tests whether the relationship between season and new listings impacts the median sale price of a house in the Zillow data. We can see that the coefficients of spring and summer interacted with the number of new listings are not statistically significant, suggesting that we cannot reject the null hypothesis that there is no difference in the relationship between summer or spring and the number of new listings. However, the relationship between winter and the number of new listings is statistically significant meaning we can reject our null hypothesis. This indicates that the relationship between the number of new listings and median sale price is dependent on whether the season is winter. Based on our results, a one unit increase in the number of new listings is associated with an increase in the median sale price by \$.10 and this increases an additional \$.05 when the season is winter holding season, mean days pending, median percentage price cut, median list price, and ZHVI constant. Since these values are extremely small relative to the typical selling price of a house, this information is not very valuable to sellers. This does, however, add more evidence to the argument that winter is the best time to sell a house.
+
+## Multicollinearity Analysis
+
+### Without mean days pending:
+
+$$ {MSP}_H = \beta_0 + \beta_1 \text{Season}_S + \beta_2 \text{MPC}_H + \beta_3 \text{NL}_H + \beta_4 \text{MLP}_H + \beta_5 \text{ZHVI}_H + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price, \textit{MPC} = Median price cut, \textit{NL} = New listings, \textit{MLP} = Median list price, \textit{ZHVI} = Zillow Home Value Index} \end{flushright}
+
+```{r, echo = FALSE, warning = FALSE}
+without_meanpendcoll_reg <- plm(median_sale_price ~ Season + price_cut_perc_median + new_listings_count + median_list_price + zhvi, data = data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+```
+
+### Without median percentage price cut:
+
+$$ {MSP}_H = \beta_0 + \beta_1 \text{Season}_S + \beta_2 \text{MDP}_H + \beta_3 \text{NL}_H + \beta_4 \text{MLP}_H + \beta_5 \text{ZHVI}_H + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price, \textit{MDP} = Mean days pending, \textit{NL} = New listings, \textit{MLP} = Median list price, \textit{ZHVI} = Zillow Home Value Index} \end{flushright}
+
+```{r, echo = FALSE, warning = FALSE}
+without_medcutcoll_reg <- plm(median_sale_price ~ Season + mean_days_pending + new_listings_count + median_list_price + zhvi, data = data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+```
+
+Our previous research indicates that mean days pending and median percentage price cut are collinear. To reduce bias from multicollinearity, we began by omitting the mean days pending variable. As compared to our original fixed effects regression, our results remained similar in terms of statistical significance, but the coefficients differed greatly. The most notable changes are seen in the coefficients on spring, summer, and winter. They changed by amounts of approximately -\$500, \$400, and a complete flip of correlation direction from about \$600 to about -\$650, respectively, holding median percentage price cut, new listings, median list price, and ZHVI constant. Additionally, the coefficient on median percent price cut experienced a drastic increase of approximately \$500,000. This suggests that omitting mean days pending removes bias caused by multicollinearity and shows more accurate regression results. These results have serious economic implications, since there is such a drastic increase in median sale price associated with an increase in median percent price cut while omitting mean days pending. This is valuable information for sellers in determining what they can sell their house for. Additionally, this regression adds evidence to the argument that fall and winter may be the best times to sell a house.
+
+Omitting median percentage price cut yields different results, with every variable being significant except new listings. Most notably, the decrease in median sale price associated with spring is smaller, now about \$1,982 holding mean days pending, new listings, median list price, and ZHVI constant. Summer's coefficient remains relatively the same, while winter is associated with a higher increase of median sale price by approximately \$1086, both holding mean days pending, new listings, median list price, and ZHVI constant. Since winter has the highest coefficient compared to the other seasons, this regression also suggests that winter is the best time to sell a house.
+
+It is clear the multicollinearity between our mean days pending variable and our median percentage price cut variable impacts the coefficients of our independent variables. By removing one at a time, we can see the values of the regression coefficients when everything else is held constant, unlike with the multicollinearity when multiple variables are impacted by a change in one of the multicollinear variables. Sellers can use this regression's findings to inform themselves that mean days pending and median percentage price cut are related and changes in one will cause changes in the other. Keeping this in mind can be the difference between making and losing money when selling their house.
+
+## Log Transformations
+
+### Log-linear Model:
+
+$$ {log(MSP)}_H = \beta_0 + \beta_1 \text{Season}_S + \beta_2 \text{MDP}_H + \beta_3 \text{MPC}_H + \beta_4 \text{NL}_H + \beta_5 \text{MLP}_H + \beta_6 \text{ZHVI}_H + u_D $$
+
+```{r, echo = FALSE, warning = FALSE}
+# Log-linear model
+log_linear_reg <- plm(log(median_sale_price) ~ Season + mean_days_pending + price_cut_perc_median + new_listings_count + median_list_price +zhvi, data = data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+```
+
+The log-linear model shows extreme differences from the previous regressions. The most notable statistically significant coefficients indicate winter is associated with a 2.72% decrease in the median sale price holding mean days pending, median percentage price cut, new listings, median list price, and ZHVI constant. Also, a one unit increase in median percentage price cut is associated with a 396% increase in median sale price, holding mean days pending, season, new listings, median list price, and ZHVI constant. This is an extremely peculiar result and we would have to do further anaylsis to determine why the coefficient is so large. This regression, as well as the log-log regression, also use region and year fixed effects. There are other statistically significant coefficients but they are extremely small. Since this outcome variable is not the same as the previous regressions, we cannot directly compare these results with the previous results. The economic significance of the coefficient on median percentage price cut is extremely important to consider since it clearly has a strong relationship to the median sale price. This information would be very useful to sellers considering a price cut on their house, as it shows an associated 396% increase in median sale price.
+
+### Log-log Model:
+
+$$ {log(MSP)}_H = \beta_0 + \beta_1 \text{log(Season)}_S + \beta_2 \text{log(MDP)}_H + \beta_3 \text{log(MPC)}_H + \beta_4 \text{log(NL)}_H + \beta_5 \text{log(MLP)}_H + \beta_6 \text{log(ZHVI)}_H + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price, \textit{MDP} = Mean days pending, \textit{MPC} = Median price cut, \textit{NL} = New listings, \textit{MLP} = Median list price, \textit{ZHVI} = Zillow Home Value Index} \end{flushright}
+
+The log-log regression did not reveal statistical significance for any of the seasons. However, mean days pending, median percentage price cut, and ZHVI had significant coefficient values. The largest coefficient was for ZHVI, where a 1% increase in ZHVI is associated with a 1.86% increase in median sale price, holding season, mean days pending, median percentage price cut, and new listings constant. Also, a 1% increase in median percentage price cut is associated with a .29% decrease in median sale price holding season, mean days pending, new listings, and ZHVI constant. The sign of the coefficient on median percentage price cut has flipped compared to our log-linear regression, which is an interesting result. As these coefficients are statistically significant, we can reject our null hypothesis. Economically, these findings show the importance of a strong ZHVI and potential negative implications of a price cut, which contrasts with our findings in the log-linear model. These percentages may appear small at a glance, but in the context of housing prices, they are very substantial and would mean differences of thousands of dollars in the sale of a house.
+
+## Merging data for sunny days
+
+```{r, echo = FALSE, warning = FALSE}
+# Loading data
+sunny_data <- read.csv("/Users/briannapenkala/Downloads/R/Datasets/sunny_days.xlsx - Data.csv")
+
+# Creating month column, getting average number of sunny hours per month
+sunny_data$date <- dmy(sunny_data$date)
+sunny_data <- sunny_data %>%
+  mutate(month = month(sunny_data$date)) %>%
+  group_by(month) %>%
+  summarise(sunny_average = mean(sunny_hours))
+
+# Filtering Zillow data to only Ohio in 2021
+data <- data %>%
+  filter(state_name == "OH") %>%
+  filter(year(date) == "2021")
+
+# Merging sunny data by month
+merged_sunny_w_data <- merge(data, sunny_data, by = "month")
+```
+
+To merge our data, we first added a month variable to the sunny_days dataset. Then, we grouped by the month and created calculated the mean of sunny_days in each month. We chose to use the mean of sunny_days since the data is not significantly skewed and does not have notable outliers. After filtering the Zillow data down to only observations in Ohio in 2021, we merged the datasets using merge() by "month". We are confident with our merged data and are prepared to run regressions on the new dataset.
+
+## Regression with Merged Data- Sunny Days
+
+$$ {MSP}_H = \beta_0 + \beta_1 \text{Season}_S + \beta_2 \text{MPC}_H + \beta_3 \text{NL}_H + \beta_4 \text{MLP}_H + \beta_5 \text{ZHVI}_H + \text{SD}_D + u_D $$
+
+\begin{flushright} {\small Legend: \textit{MSP} = Median sale price, \textit{MPC} = Median price cut, \textit{NL} = New listings, \textit{MLP} = Median list price, \textit{ZHVI} = Zillow Home Value Index, \textit{SD} = Sunny days} \end{flushright}
+
+We decided to remove mean_days_pending from our regression since this is likely an unnecessary control when determining the effect of sunny days on the median sale price. Our regression results show sunny days are associated with a \$2483 increase in median sale price. The coefficient is not significant, therefore we cannot reject our null hypothesis that sunny days do not impact median sale price. Considering the economic significance, however, the indication that a higher median sales price corresponds with more sunny days still may provide some useful insight as for this sample, sunny days are associated with nearly a \$2,500 increase in selling price. Again, the statistical significance of this correlation is very low, so overall we think that this insight is not actionable. We do not believe there is a significant relationship to report to Secretary Turner between sunny days and the median sale price of houses.
+
+```{r, echo = FALSE, warning = FALSE}
+#note that this uses a different outcome variable
+# Log-log model
+
+log_log_reg <- plm(log(median_sale_price) ~ Season + log(mean_days_pending) + log(price_cut_perc_median) + log(new_listings_count) + log(median_list_price) + log(zhvi), data = data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+```
+
+```{r, echo = FALSE}
+# Creating the table
+ huxtable_general <- huxreg("Simple Regression" = simple_reg,
+                    "Multivariate Regression" = multivariate_reg,
+                    "Fixed Effects" = fixed_effects_reg,
+                    "SeasonxNew listings" = interacted_reg,
+                    "Without mean days pending" = without_meanpendcoll_reg,
+                    "Without median % price cut" = without_medcutcoll_reg,
+                    coefs = c("Spring" = "SeasonSpring", "Summer" = "SeasonSummer", "Winter" = "SeasonWinter", "Mean days pending" = "mean_days_pending", "Median % price cut" = "price_cut_perc_median", "New listings" = "new_listings_count", "Median list price" = "median_list_price", "ZHVI" = "zhvi", "Spring*New listings" = "SeasonSpring:new_listings_count", "Summer*New listings" = "SeasonSummer:new_listings_count", "Winter*New listings" = "SeasonWinter:new_listings_count", "Intercept" = "(Intercept)"))
+huxtable_general <- add_rows(huxtable_general, c("Fixed Effects", "", "", "Region & Year", "Region & Year", "Region & Year", "Region & Year"), after = 25)
+ huxtable_general <- set_background_color(huxtable_general, row = evens, everywhere,"grey95") %>%
+   set_caption("General Regressions") %>%
+   set_align(everywhere, everywhere, "center") %>%
+   theme_plain() %>%
+   set_font_size(9) %>%
+   set_width(1.2)
+top_padding(huxtable_general) <- .1
+huxtable_general <-  huxtable_general[-c((nrow(huxtable_general) - 2), (nrow(huxtable_general) - 1)), ]
+huxtable_general
+```
+
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+# Making a separate table for log regressions for simplicity
+huxtable_log <- huxreg("Log-Linear" = log_linear_reg,
+                   "Log-Log" = log_log_reg, number_format = 4, 
+                   coefs = c("Spring" = "SeasonSpring", "Summer" = "SeasonSummer", "Winter" = "SeasonWinter", "Mean days pending" = "mean_days_pending", "Median % price cut" = "price_cut_perc_median", "New listings" = "new_listings_count", "Median list price" = "median_list_price", "ZHVI" = "zhvi", "log(Mean days pending)" = "log(mean_days_pending)", "log(Median % price cut)" = "log(price_cut_perc_median)", "log(New listings)" = "log(new_listings_count)", "log(Median list price)" = "log(median_list_price)", "log(ZHVI)" = "log(zhvi)"))
+huxtable_log <- add_rows(huxtable_log, after = 27, c("Fixed Effects", "Region & Year", "Region & Year")) %>%
+  set_caption("Log Regressions") %>%
+  set_align(everywhere, everywhere, "center") %>%
+  theme_plain() %>% 
+  set_font_size(9) 
+top_padding(huxtable_log) <- .2
+huxtable_log
+```
+
+```{r, echo = FALSE, warning = FALSE}
+# Multivariate regression for sunny days
+merged_sunny_w_data$year <- year(merged_sunny_w_data$date)
+sunny_reg <- plm(median_sale_price ~ Season + sunny_average + new_listings_count + median_list_price +  zhvi, data = merged_sunny_w_data, index = c("region_name", "year"), model = "within", useNA = "ifany")
+
+# Creating table
+huxtable_sunny <- huxreg("Multivariate with Sunny Data" = sunny_reg, 
+                         coefs = c("Spring" = "SeasonSpring", "Summer" = "SeasonSummer", "Winter" = "SeasonWinter", "Sunny average" = "sunny_average", "New listings" = "new_listings_count", "Median list price" = "median_list_price", "ZHVI" = "zhvi"))
+huxtable_sunny <- add_rows(huxtable_sunny, after = 15, c("Fixed Effects", "Region & Year"))
+huxtable_sunny %>%
+  set_caption("Sunny Days in Ohio in 2021") %>%
+  set_align(everywhere, everywhere, "center") %>%
+  theme_plain() %>%
+  set_font_size(9)
+top_padding(huxtable_sunny) <- .1
+```
